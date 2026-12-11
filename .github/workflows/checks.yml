@@ -1,0 +1,30 @@
+name: Проверка скиллов
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Структура и MCP
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Получить исходники
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Подготовить uv и Python
+        uses: astral-sh/setup-uv@v10
+        with:
+          python-version: '3.11'
+      - name: Проверить структуру и ссылки
+        run: uv run scripts/check_skills.py
+      - name: Установить FFmpeg для проверки конвертации
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Проверить сервер без обращения к сайту
+        run: uv run --locked --directory skills/zvukogram python -m unittest discover -s tests -v

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Suno Songwriter"
+  short_description: "Тексты песен, редактура и музыкальные промпты Suno"
+  default_prompt: "Используй $suno-songwriter: помоги написать песню и подготовь отдельный Style Prompt для Suno."

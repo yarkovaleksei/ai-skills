@@ -1,0 +1,46 @@
+# Пользовательские настройки и секреты не входят в переносимую подборку.
+.env
+.env.*
+!.env.example
+.aws/
+.ssh/
+.credentials/
+*.pem
+*.key
+.mcp.json
+.mcp.*.json
+.agents/
+.claude/
+.codex/
+.vscode/
+.idea/
+skills-lock.json
+.skill-lock.json
+
+# Локальные окружения, кэши и результаты сборки.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# Пользовательские записи и выгрузки не являются ресурсами скиллов.
+downloads/
+output/
+*.mp3
+*.wav
+*.ogg
+*.m4a
+*.m4r
+*.mp4
+*.zip
