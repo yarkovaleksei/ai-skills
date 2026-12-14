@@ -1,0 +1,4 @@
+interface:
+  display_name: "Рисованный клип"
+  short_description: "Монтаж под музыку, рисунки в 4K и анимация на Cairo"
+  default_prompt: "Используй $illustrated-clip для подготовки рисованного клипа под песню. Начни с замысла и короткой пробы."
