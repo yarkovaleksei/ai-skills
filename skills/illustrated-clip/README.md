@@ -22,21 +22,27 @@ npx skills add . --skill illustrated-clip --agent codex
 
 [Зависимости по задачам, установка на Ubuntu и поиск моделей в произвольной папке](references/dependencies.md). Монтаж в 720p и 4K из готового кэша работает без модели. Обработка рисунков локальная.
 
-## Одна сцена от рисунков до видео
+## Начало и продолжение проекта
 
 При локальной установке в проект укажите папку скриптов. При другом расположении замените значение `S`. Все пути к результатам ниже отсчитываются от рабочего проекта.
 
 ```bash
 S="$PWD/.agents/skills/illustrated-clip/scripts"
+python3 -B "$S/project.py" klip "Летняя почта" --inventory
+cd klip
 ```
 
-Сохраните `cuts.txt` в UTF-8. Пример рассчитан на общий план и три чистых фона с разными ракурсами.
+Сначала адаптируйте шаги в `plan.md`. [Расположение материалов и передача работы](references/project.md) едины для новых проектов. После каждого шага агент обновляет `START.txt` и даёт короткий промпт для продолжения, например `$illustrated-clip Прочитай letnyaya_pochta/klip/START.txt и продолжай.` В непустом каталоге команда создания останавливается. Для небольшого клипа можно опустить `--inventory`.
+
+## Одна сцена от рисунков до видео
+
+Все следующие команды запускаются из папки клипа. Подставьте имя мастера песни вместо `../master.wav`. Подготовьте рисунки в `risunki/listy/`. Сохраните `kadry.txt` в UTF-8. Пример рассчитан на общий план и три чистых фона с разными ракурсами.
 
 ```text
-1 0  50  - opening.png
-2 50 132 1 clean.png
-3 132 262 2 clean.png
-4 262 343 3 clean.png
+1 0  50  - risunki/listy/opening.png
+2 50 132 1 risunki/listy/clean.png
+3 132 262 2 risunki/listy/clean.png
+4 262 343 3 risunki/listy/clean.png
 ```
 
 Каждая строка задаёт уникальный целый ID, первый кадр, конец без включения, область и файл относительно листа. Порядок задают строки. Монтаж непрерывен от нуля, частота 25 кадров/с. Допустимы пробелы в имени файла. Время в секундах равно номеру кадра, делённому на 25.
@@ -46,8 +52,8 @@ S="$PWD/.agents/skills/illustrated-clip/scripts"
 - Для иной сетки задайте явную область вроде `960x540+12+18`. Сначала проверьте границы и разделители.
 
 ```bash
-python3 "$S/clip.py" plan cuts.txt
-python3 "$S/clip.py" render cuts.txt master.wav rough.mp4 --shots 2 4
+python3 "$S/clip.py" plan kadry.txt
+python3 "$S/clip.py" render kadry.txt ../master.wav proby/rough.mp4 --shots 2 4
 ```
 
 Проба с ID от 2 до 4 включительно берёт звук с 2,00 до 13,72 с. Используйте мастер достаточной длины, предпочтительно PCM 48 кГц. Если в начале песни есть тишина, сохраните её при разметке. Встроенный монтаж предназначен для прямых склеек и одной непрерывной музыкальной дорожки.
@@ -55,17 +61,27 @@ python3 "$S/clip.py" render cuts.txt master.wav rough.mp4 --shots 2 4
 ## Прозрачный актёр
 
 ```bash
-g++ -std=c++17 -O2 "$S/actor.cpp" $(pkg-config --cflags --libs cairo) -o actor
-./actor run    82 720 layers/2
-./actor climb 130 720 layers/3
-./actor rest   81 720 layers/4
-python3 "$S/clip.py" render cuts.txt master.wav scene.mp4 --shots 2 4 --layers layers
-python3 "$S/audit.py" cuts.txt master.wav scene.mp4 --shots 2 4
+g++ -std=c++17 -O2 "$S/actor.cpp" $(pkg-config --cflags --libs cairo) -o cache/actor
+./cache/actor run    82 720 cache/layers/2
+./cache/actor climb 130 720 cache/layers/3
+./cache/actor rest   81 720 cache/layers/4
+python3 "$S/clip.py" render kadry.txt ../master.wav proby/scene.mp4 --shots 2 4 --layers cache/layers
+python3 "$S/audit.py" kadry.txt ../master.wav proby/scene.mp4 --shots 2 4
 ```
 
 Аргументы актёра задают движение, число кадров плана, высоту и новый каталог. Дополнительно можно указать смещение X, Y и масштаб, например `58 47.2 0.8`. У каждого плана свой локальный отсчёт. Время действия растягивается до длины плана. При правке длительности обновите соответствующий слой.
 
 Можно подставить любые полноразмерные прозрачные PNG RGBA. Каталог называется по ID, файлы идут от `0.png` до `длина − 1` без ведущих нулей. Планы без каталога остаются неподвижными. При подготовке длинных анимированных сцен предусмотрите место для временных композитов. Повторные позы актёра используют жёсткие ссылки, если файловая система их поддерживает.
+
+## Анимация готового рисунка
+
+Для частей тела с двумя точками опоры, взгляда, артикуляции и дыхания используйте [функции cutout.h](references/cutout-animation.md). [Потоковая сборка](references/stream.md) принимает готовые кадры Cairo, позволяет кодировать планы параллельно и повторно использовать неизменённые планы. В руководстве есть исполняемый пример передачи предмета и описание зависимостей кэша.
+
+Прозрачные PNG произвольной формы можно увеличить без обрезки. Команда выводит путь к подготовленному RGBA. При изменении прозрачности или размера создаётся новый вариант. Поддерживаются `lanczos` и `nearest`.
+
+```bash
+python3 -B "$S/clip.py" layer risunki/pozy/ruka.png --method lanczos --scale 3 --cache cache/layers
+```
 
 ## Полная сборка и 4K
 
@@ -84,21 +100,21 @@ python3 "$S/audit.py" cuts.txt master.wav scene.mp4 --shots 2 4
 Пример сравнения одной панели в двух вариантах. Выберите методы под материал. Для оценки смотрите одну и ту же деталь в одинаковом масштабе. Во время подготовки программа выводит путь к каждому готовому варианту.
 
 ```bash
-python3 "$S/clip.py" render cuts.txt master.wav film.mp4 --layers layers --titles titles.ass
-python3 "$S/clip.py" prepare cuts.txt --cache cache --shots 2 2 --method lanczos
-python3 "$S/clip.py" prepare cuts.txt --cache cache --shots 2 2 --method anime
+python3 "$S/clip.py" render kadry.txt ../master.wav proby/film.mp4 --layers cache/layers --titles src/titry.ass
+python3 "$S/clip.py" prepare kadry.txt --cache cache/panels --shots 2 2 --method lanczos
+python3 "$S/clip.py" prepare kadry.txt --cache cache/panels --shots 2 2 --method anime
 ```
 
 Если для этой сцены лучше подошёл `anime`, используйте его для остальных панелей той же серии. В примере все планы оформлены одинаково.
 
 ```bash
 method=anime
-python3 "$S/clip.py" prepare cuts.txt --cache cache --method "$method"
-./actor run    82 2160 layers-4k/2
-./actor climb 130 2160 layers-4k/3
-./actor rest   81 2160 layers-4k/4
-python3 "$S/clip.py" render cuts.txt master.wav film-4k.mp4 --cache cache --method "$method" --layers layers-4k --titles titles.ass
-python3 "$S/audit.py" cuts.txt master.wav film-4k.mp4 --4k
+python3 "$S/clip.py" prepare kadry.txt --cache cache/panels --method "$method"
+./cache/actor run    82 2160 cache/layers-4k/2
+./cache/actor climb 130 2160 cache/layers-4k/3
+./cache/actor rest   81 2160 cache/layers-4k/4
+python3 "$S/clip.py" render kadry.txt ../master.wav final/film-4k.mp4 --cache cache/panels --method "$method" --layers cache/layers-4k --titles src/titry.ass
+python3 "$S/audit.py" kadry.txt ../master.wav final/film-4k.mp4 --4k
 ```
 
 `--titles` необязателен. Указывайте время ASS от начала песни даже для отрывка. Один файл задаёт титры для обоих размеров. Установите использованные шрифты. Заголовки глав и нестандартные переходы оставьте проектному сборщику.
@@ -108,8 +124,8 @@ python3 "$S/audit.py" cuts.txt master.wav film-4k.mp4 --4k
 Для одиночной обложки или вертикального рисунка можно отдельно вызвать [upscale.py](scripts/upscale.py). Исходник должен быть непрозрачным и уже скомпонованным под нужное соотношение сторон.
 
 ```bash
-python3 "$S/upscale.py" poster.png poster-4k.png --method lanczos
-python3 "$S/upscale.py" vertical.png vertical-4k.png --method anime --size 2160x3840
+python3 "$S/upscale.py" risunki/poster.png final/poster-4k.png --method lanczos
+python3 "$S/upscale.py" risunki/vertical.png final/vertical-4k.png --method anime --size 2160x3840
 ```
 
 ## Проверки и хранение
@@ -117,6 +133,8 @@ python3 "$S/upscale.py" vertical.png vertical-4k.png --method anime --size 2160x
 [Сборщик](scripts/clip.py) проверяет кодеки, размер, частоту, число кадров и длительность звука до выдачи MP4. Готовые видео и отдельные PNG не перезаписываются. Для публикации результата файловая система должна поддерживать жёсткие ссылки, для сборки из кэша нужны и символические ссылки. Для нейросетевого увеличения также нужны символические ссылки.
 
 [Проверка](scripts/audit.py) сопоставляет стереозвук с мастером по секундам без подбора задержки. Значение ниже 0,94 требует проверки. Для тишины, затухания, очень короткого последнего окна или изменённого микса разбирайте причину индивидуально. Малозаметные переходы оцениваются по яркости и выводятся списком для просмотра. Титры поверх прежнего фона могут дать такой переход.
+
+[Проверки копий и исправлений](references/stream.md#проверка-выпуска) охватывают Full HD, мастер с PCM, таймкоды каждого кадра, звук на склейках и сравнение неизменённых планов. Перед порученной очисткой проверьте [воспроизводимость сборки](references/project.md#перед-порученной-уборкой).
 
 Держите под контролем версий оригиналы, чистые фоны, сценарий движения, монтаж, титры и параметры сборки. Готовое видео, кэш и пробы храните отдельно согласно правилам проекта. Проверьте копии мастера и готовых материалов перед уборкой.
 

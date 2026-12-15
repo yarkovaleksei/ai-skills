@@ -1,5 +1,5 @@
 // Прозрачный слой в координатах 800 × 450. Поза зависит только от времени сцены.
-#include <cairo.h>
+#include "cutout.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -9,16 +9,7 @@ using namespace std;
 namespace fs=std::filesystem;
 cairo_t* c;
 constexpr double pi=M_PI;
-struct P {
-    double x,y;
-    P operator+(P b)const{return {x+b.x,y+b.y};}
-    P operator-(P b)const{return {x-b.x,y-b.y};}
-    P operator*(double s)const{return {x*s,y*s};}
-};
-double unit(double x){return clamp(x,0.,1.);}
-double ease(double t,double a,double b){double u=unit((t-a)/(b-a));return u*u*(3-2*u);}
-P blend(P a,P b,double u){return a+(b-a)*u;}
-double len(P a){return hypot(a.x,a.y);}
+using namespace cutout;
 void color(int rgb,double a=1){
     cairo_set_source_rgba(c,((rgb>>16)&255)/255.,((rgb>>8)&255)/255.,(rgb&255)/255.,a);
 }
@@ -31,23 +22,6 @@ void line(P a,P b,double w){
     cairo_set_line_cap(c,CAIRO_LINE_CAP_ROUND);cairo_stroke(c);
 }
 constexpr int ink=0x0d1832,eye=0xb6daf9;
-// Два звена сходятся в локте или колене. Угол зависит от расстояния
-// до опоры, поэтому конечность сгибается даже при неподвижной кисти.
-P hinge(P from,P to,double half,double bend){
-    P v=to-from;
-    double L=max(1.,len(v));
-    return (from+to)*.5+P{-v.y/L,v.x/L}*(bend*sqrt(max(0.,half*half-L*L*.25)));
-}
-struct Mark {double t;P p;};
-P key(double t,initializer_list<Mark> list){
-    Mark prev=*list.begin();
-    if(t<=prev.t)return prev.p;
-    for(auto m:list){
-        if(t<=m.t)return blend(prev.p,m.p,ease(t,prev.t,m.t));
-        prev=m;
-    }
-    return prev.p;
-}
 void arm(P a,P el,P h,bool open=false){
     color(ink);line(a,el,6.1);line(el,h,5.1);dot(h,5.1,4.6);
     if(open){

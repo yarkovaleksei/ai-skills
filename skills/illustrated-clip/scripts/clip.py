@@ -70,6 +70,28 @@ def cache_prefix(method):
     return f"{name}-{SIZE[0]}x{SIZE[1]}-"
 
 
+def pixel_key(image):
+    return hashlib.sha256(str(image.size).encode() + image.tobytes()).hexdigest()
+
+
+def layer(source, scale, method, cache):
+    from PIL import Image, ImageOps
+    if scale < 1:
+        raise ValueError("Нужен целый положительный масштаб")
+    with Image.open(source) as src:
+        image = ImageOps.exif_transpose(src).convert("RGBA")
+    size = image.width * scale, image.height * scale
+    target = cache / f"rgba-{method}-{scale}-{pixel_key(image)}.png"
+    if not target.exists():
+        enlarge(image, target, size, method=method)
+    else:
+        check_png(target, size)
+        with Image.open(target) as ready:
+            if ready.mode != "RGBA":
+                raise ValueError(f"В кэше потеряна прозрачность слоя {target}")
+    return target
+
+
 def panels(shots, cache, prepare, temp=None, *, method=None):
     if cache and not prepare and method is None:
         # Старые команды render обходились без метода. После сравнительных
@@ -90,7 +112,7 @@ def panels(shots, cache, prepare, temp=None, *, method=None):
             raise ValueError(f"План {shot.number} — нужна область 16:9")
         # Любая правка соседнего квадранта или монтажного времени сохраняет
         # кэш этой панели. Замена рисунка под старым именем меняет ключ.
-        digest = hashlib.sha256(str(image.size).encode() + image.tobytes()).hexdigest()
+        digest = pixel_key(image)
         if digest not in unique:
             if cache:
                 path = cache / f"{cache_prefix(method)}{digest}.png"
@@ -155,7 +177,7 @@ def sequence(shots, panels_by_key, layers, folder):
     (folder / "frames.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def verify(movie, size, frames):
+def verify(movie, size, frames, *, audio_codec="aac", strict=False):
     report = subprocess.check_output(["ffprobe", "-v", "error", "-count_frames",
                                       "-show_streams", "-of", "json", movie])
     streams = json.loads(report)["streams"]
@@ -163,9 +185,14 @@ def verify(movie, size, frames):
     # Порядок дорожек тоже зависит от сборщика.
     video, = [s for s in streams if s["codec_type"] == "video"]
     audio, = [s for s in streams if s["codec_type"] == "audio"]
+    if strict:
+        for track in (video, audio):
+            if (float(track.get("start_time", -1)) != 0
+                    or abs(float(track.get("duration", -1)) - frames/FPS) > .001):
+                raise ValueError(f"Проверьте начало и конец дорожки {track['codec_type']}")
     if (video["codec_name"] != "h264" or (video["width"], video["height"]) != size
             or Fraction(video["avg_frame_rate"]) != FPS or int(video["nb_read_frames"]) != frames
-            or audio["codec_name"] != "aac" or int(audio["sample_rate"]) != 48000
+            or audio["codec_name"] != audio_codec or int(audio["sample_rate"]) != 48000
             or audio["channels"] != 2 or abs(float(audio["duration"]) - frames / FPS) > .001):
         raise ValueError("Проверьте разрешение, число кадров, параметры и длину звука")
 
@@ -231,8 +258,16 @@ def main():
             cmd.add_argument("output", type=Path, help="Новый MP4")
             cmd.add_argument("--layers", type=Path, help="Папка прозрачных слоёв")
             cmd.add_argument("--titles", type=Path, help="Титры ASS с абсолютным временем")
+    cmd = commands.add_parser("layer", help="Подготовить прозрачный слой без кадрирования")
+    cmd.add_argument("source", type=Path)
+    cmd.add_argument("--scale", type=int, required=True)
+    cmd.add_argument("--method", choices=FILTERS, required=True)
+    cmd.add_argument("--cache", type=Path, required=True)
     args = parser.parse_args()
     try:
+        if args.command == "layer":
+            print(layer(args.source, args.scale, args.method, args.cache))
+            return
         shots = selection(args.sheet, args.shots)
         if args.command == "render":
             if not args.cache and args.method and args.method not in FILTERS:

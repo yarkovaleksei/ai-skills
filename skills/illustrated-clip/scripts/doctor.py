@@ -14,6 +14,7 @@ TASKS = {
     "render": ("Монтаж 720p и 4K из кэша", ("Pillow", "FFmpeg", "ffprobe")),
     "titles": ("Монтаж с титрами", ("Pillow", "FFmpeg", "ffprobe", "ASS")),
     "audit": ("Проверка ролика", ("NumPy", "FFmpeg", "ffprobe")),
+    "stream": ("Потоковый пример", ("FFmpeg", "ffprobe", "g++", "pkg-config", "Cairo")),
     "actor": ("Персонаж", ("g++", "pkg-config", "Cairo")),
     "upscale": ("Увеличение", ("Pillow",)),
 }
@@ -57,13 +58,19 @@ def titles():
     return "фильтр ass"
 
 
-def actor():
+def actor(name="actor"):
     # Наличие системной библиотеки не гарантирует, что установлены заголовки.
     flags = shlex.split(run("pkg-config", "--cflags", "--libs", "cairo"))
     with TemporaryDirectory() as temp:
-        binary = Path(temp) / "actor"
-        run("g++", "-std=c++17", Path(__file__).with_name("actor.cpp"), *flags, "-o", binary)
-        run(binary, "rest", "1", "720", Path(temp) / "layer")
+        binary = Path(temp) / name
+        run("g++", "-std=c++17", Path(__file__).with_name(name+".cpp"), *flags, "-o", binary)
+        if name == "transfer":
+            frame = subprocess.check_output([binary, "--stream", "1280", "720"],
+                                            input=b"1 24\n", timeout=30)
+            if len(frame) != 1280*720*4:
+                raise ValueError("Неполный кадр BGRA")
+        else:
+            run(binary, "rest", "1", "720", Path(temp) / "layer")
     return "C++17 и Cairo, пробный кадр готов"
 
 
@@ -152,9 +159,9 @@ def main():
         if name == "upscale":
             continue
         label, requirements = TASKS[name]
-        if name == "actor" and not missing.intersection(requirements):
-            check("Cairo", actor)
-        blocked = missing.intersection(requirements)
+        if name in ("actor", "stream") and not missing.intersection(requirements):
+            check(name, actor if name == "actor" else lambda: actor("transfer"))
+        blocked = missing.intersection((*requirements, name))
         status = "проверьте " + ", ".join(sorted(blocked)) if blocked else "готово"
         print(f"{label} — {status}")
 

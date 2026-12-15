@@ -21,7 +21,7 @@ class DependencyTest(unittest.TestCase):
     def test_without_packages(self):
         # -S убирает site-packages. Справка и диагностика должны работать
         # до установки Pillow и NumPy, включая отдельный режим монтажа.
-        for script in ("clip", "upscale", "audit"):
+        for script in ("clip", "upscale", "audit", "project", "stream"):
             subprocess.run([sys.executable, "-B", "-S", SCRIPTS / (script + ".py"), "--help"],
                            check=True, capture_output=True)
         result = subprocess.run([sys.executable, "-B", "-S", SCRIPTS / "doctor.py", "plan"],

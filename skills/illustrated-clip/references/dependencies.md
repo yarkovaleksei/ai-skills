@@ -9,6 +9,7 @@
 | Команда после `sh scripts/check.sh` | Что проверяется | Пакеты Ubuntu 24.04 |
 | --- | --- | --- |
 | `plan` | Чтение и нарезка листов, Pillow 10+ | `python3-pil` |
+| `stream` | Потоковый рендер и кэш планов, включая сборку примера с Cairo | `ffmpeg g++ pkg-config libcairo2-dev` |
 | `render` | Монтаж, включая 4K из готового кэша, FFmpeg 6+, libx264, AAC, ffprobe | `python3-pil ffmpeg` |
 | `titles` | Монтаж и фильтр ass | `python3-pil ffmpeg` и шрифты из титров |
 | `audit` | Проверка видео и музыки | `python3-numpy ffmpeg` |
@@ -16,6 +17,8 @@
 | `upscale --method lanczos` или `upscale --method nearest` | Фильтры Pillow без нейросети | `python3-pil` |
 | `upscale --method anime`, `x4plus` или `animevideo` | Pillow, ImageMagick, Vulkan, OpenMP, справка NCNN и пара файлов выбранной модели | `python3-pil imagemagick libvulkan1 libgomp1`, драйвер и выбранные веса |
 | `upscale --method anime --probe` | Запуск выбранного способа на двухцветном тесте 64 × 36, проверка размеров и контраста | Зависимости выбранного метода |
+
+Создание структуры через `project.py` требует только Python. Для `clip.py layer` подходят проверки фильтров Pillow. Если рендерер проекта уже собран, для `stream.py` нужны Python, FFmpeg и ffprobe.
 
 Без названия задачи проверяются все группы. Без `--method` видны все [способы увеличения](scaling.md), а `--probe` проверяет доступные варианты. Отсутствие необязательных нейросетей при общем обзоре не блокирует фильтры Pillow. Для проверки конкретного способа укажите `--method`. Тогда отсутствие его зависимостей приведёт к коду 1. Сбой запущенной пробы тоже возвращает 1. Код 0 без `--probe` подтверждает только предварительные проверки.
 
