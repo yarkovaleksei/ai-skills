@@ -10,10 +10,14 @@
 
 | Скилл | Для чего | Что требуется |
 | --- | --- | --- |
-| [**Проверка сцен Blender**](skills/blender-validation/README.md) | Контакт сеток, кадрирование детали и перекрытия по лучам в сохранённой сцене. Покадровый JSON без рендера | Blender со встроенным Python, проверено на 5.3.0 |
+| [**Проверка сцен Blender**](skills/blender-validation/README.md) | Состав модели, сдвиг относительно опоры, контакт сеток, зазор стыка, покрытие одеждой, кадрирование и перекрытия по лучам. Проверка пар по монтажной карте, интервалы с командами повтора и покадровый JSON без рендера | Blender со встроенным Python, проверено на 5.3.0 и 5.3.1 |
+| [**Скелет и поза в Blender**](skills/blender-character/README.md) | Разбор управления готового рига и изменения длин звеньев, настройка двухзвенной IK с пределами суставов. Проверка достижимости, стороны сгиба и опор на двуногой и четвероногой моделях | Blender со встроенным Python, проверено на 5.3.0 и 5.3.1 |
+| [**Хват предмета в Blender**](skills/blender-interaction/README.md) | Расчёт поз относительно предмета, запись ключей свободного скелета. Учебные сцены обхвата, передачи и опоры на ладонь с проверкой скольжения | Blender со встроенным Python, проверено на 5.3.0 и 5.3.1 |
 | [**Звукограм**](skills/zvukogram/README.md) | Поиск звуковых эффектов, ссылки для прослушивания, скачивание выбранных записей в оригинале, MP3, WAV или OGG | Python 3.11+, uv, подключение локального MCP-сервера; FFmpeg для конвертации |
 | [**Suno Songwriter**](skills/suno-songwriter/README.md) | Оригинальные тексты песен, редактура смысла, рифмы и ритма, промпты Suno, доработка по результатам генерации | Агент с поддержкой скиллов; генерация выполняется пользователем в Suno |
 | [**Рисованный клип**](skills/illustrated-clip/README.md) | План и продолжение по START.txt, режиссура, подбор и повторное использование 3D-моделей для клипов и мультсериалов, анимация вырезок на Cairo, потоковая сборка с кэшем планов, 4K и сверка копий | Для сборки Python 3.11+, Pillow и FFmpeg. Для отдельных задач NumPy, C++17 с Cairo или Real-ESRGAN NCNN Vulkan с ImageMagick |
+
+Для работы с Blender агент может искать в локальных копиях Manual и Python API через уже подключённый [Grounded Docs](https://github.com/arabold/docs-mcp-server) по MCP в режиме чтения. Скиллы работают и без сервера. Установка скилла не загружает документацию и не обновляет индекс. См. [пример поиска по версии Blender для готового рига](skills/blender-character/README.md#готовый-риг).
 
 В Звукограме доступен [прототип встроенного плеера](skills/zvukogram/README.md#прототип-встроенного-плеера) для клиентов с поддержкой MCP Apps: сравнение записей кнопками Play/Pause и перемотка в одной панели.
 
@@ -54,7 +58,7 @@ npx skills add . --list
 npx skills add . --skill '*' --agent codex claude-code --global
 ```
 
-После установки начните новую сессию агента. В Codex доступны вызовы `$blender-validation`, `$illustrated-clip`, `$suno-songwriter` и `$zvukogram`. В Claude Code используйте `/blender-validation`, `/illustrated-clip`, `/suno-songwriter` и `/zvukogram`.
+После установки начните новую сессию агента. В Codex доступны вызовы `$blender-validation`, `$blender-character`, `$blender-interaction`, `$illustrated-clip`, `$suno-songwriter` и `$zvukogram`. В Claude Code используйте `/blender-validation`, `/blender-character`, `/blender-interaction`, `/illustrated-clip`, `/suno-songwriter` и `/zvukogram`.
 
 > **Для Звукограма нужен ещё один шаг.** Skills CLI устанавливает файлы скилла вместе с исходным кодом сервера, но не регистрирует MCP. Подключите его по [инструкции Звукограма](skills/zvukogram/README.md#подключение-mcp). Сервер входит в скилл; скачивать старый репозиторий не требуется.
 
@@ -91,6 +95,16 @@ npx skills remove suno-songwriter --agent codex --global
 
 > Проверь, попадает ли объект Метка в рамку камеры на кадрах 0–2 в Мастерская.blend. На 1 склейка при одной камере. Что перекрывает метку?
 
+**Скелет и поза в Blender**
+
+> Смести цель запястья при двух неподвижных стопах. Проверь сторону сгиба локтя и объясни, что ограничивает досягаемость.
+
+**Хват предмета в Blender**
+
+> Подготовь отдельную сцену, где левая кисть берёт по очереди два стакана. Проверь опоры пальцев при наклоне и зазор после отпускания.
+
+> В моей модели кистью управляет IK. Определи, как передать цель контроллеру и проверить, сохраняются ли опоры при повороте рукоятки.
+
 **Звукограм**
 
 > Найди три коротких стука в деревянную дверь. Пришли ссылки послушать, пока не скачивай.
@@ -117,14 +131,26 @@ npx skills remove suno-songwriter --agent codex --global
 .
 ├── AGENTS.md                  Правила работы с репозиторием
 ├── README.md                  Каталог и установка
-├── scripts/check_skills.py    Проверка структуры и локальных ссылок
+├── scripts/
+│   ├── check_skills.py        Проверка структуры и локальных ссылок
+│   └── blender_rig_probe.py   Сравнение двух скелетов в Blender
 ├── .github/workflows/         Автоматические проверки
 └── skills/
     ├── blender-validation/
     │   ├── SKILL.md
     │   ├── agents/openai.yaml
-    │   ├── scripts/           Контакт и проекция в Blender
+    │   ├── scripts/           Состав, опора, контакт, стыки, одежда, проекция и монтаж в Blender
     │   └── tests/             Генератор сцены и тесты командной строки
+    ├── blender-character/
+    │   ├── SKILL.md
+    │   ├── agents/openai.yaml
+    │   ├── scripts/           Настройка IK и два учебных скелета
+    │   └── tests/             Статические позы и опоры после открытия файла
+    ├── blender-interaction/
+    │   ├── SKILL.md
+    │   ├── agents/openai.yaml
+    │   ├── scripts/           Расчёт поз и генератор учебных сцен
+    │   └── tests/             Проверка сохранённой анимации обеих рук
     ├── illustrated-clip/
     │   ├── SKILL.md
     │   ├── agents/openai.yaml
@@ -160,7 +186,13 @@ npx skills add . --list
 
 Первая команда проверяет метаданные скиллов, совпадение имён с каталогами, переносимость и локальные Markdown-ссылки. Тесты Звукограма используют вымышленные HTML-страницы и аудио, созданное в памяти: обращения к сайту и скачивание записей не нужны. Для проверки конвертации нужен FFmpeg; без него соответствующий тест пропускается. Сценарии Suno проверяются вручную по [списку](skills/suno-songwriter/tests/regression-cases.md).
 
-Для проверки [контакта и кадрирования](skills/blender-validation/README.md) с Blender в PATH запустите `python3 -B -m unittest discover -s skills/blender-validation/tests -v`.
+Для проверки [состава, опоры, контакта, стыков, одежды, кадрирования и прохода по монтажу](skills/blender-validation/README.md) с Blender в PATH запустите `python3 -B -m unittest discover -s skills/blender-validation/tests -v`. Для [скелетов и статических поз](skills/blender-character/README.md) выполните `python3 -B -m unittest discover -s skills/blender-character/tests -v`. Для [учебных сцен обхвата, передачи и опоры](skills/blender-interaction/README.md) выполните `python3 -B -m unittest discover -s skills/blender-interaction/tests -v`.
+
+[Сравнение двух скелетов](scripts/blender_rig_probe.py) запускается отдельно из корня репозитория. Нужен Blender с Rigify, проверено на 5.3.1. Скрипт создаёт временные сцены, повторно открывает их и измеряет точность удержания цели, сдвиг опор и длины звеньев. Вариант с нулевым ползунком растяжения служит для сравнения. Сообщение о выходе за допуск в этом варианте само по себе не означает сбой пробы.
+
+```bash
+blender -b --factory-startup --disable-autoexec --python-exit-code 2 -P scripts/blender_rig_probe.py
+```
 
 Для проверки рисованного клипа с Pillow и FFmpeg запустите `python3 -B -m unittest discover -s skills/illustrated-clip/tests -v`. Подробности и зависимости приведены в [руководстве](skills/illustrated-clip/README.md).
 

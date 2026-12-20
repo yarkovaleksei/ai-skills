@@ -20,11 +20,12 @@ def create(path):
         raise ValueError("Укажите новый файл .blend")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    scene.frame_start, scene.frame_end = 0, 2
+    scene.frame_start, scene.frame_end = 0, 6
 
     base = [(-4, -3, 0), (4, -3, 0), (0, 5, 0)]
     plate = mesh("Плита", base)
     wedge = mesh("Клин", [(-.5, 0, 1), (.5, 0, 1), (0, 0, .25)])
+    wedge.vertex_groups.new(name="Конец").add([2], 1, 'REPLACE')
     # На 0 верхняя и нижняя точки с одной стороны, на 1 вершина в плоскости,
     # на 2 два ребра проходят через неё в точках (±0.1, 0, 0).
     wedge.shape_key_add(name="Основа")
@@ -40,6 +41,18 @@ def create(path):
     pivot.rotation_euler.x = math.pi / 2
     pivot.scale = (2, 1, .5)
     plate.parent = wedge.parent = pivot
+
+    # Боковая поверхность шнура проходит сквозь плиту внутри её контура.
+    cord = bpy.data.curves.new("Шнур", "CURVE")
+    cord.dimensions = "3D"
+    cord.bevel_depth = .125
+    line = cord.splines.new("POLY")
+    line.points.add(1)
+    line.points[0].co, line.points[1].co = (0, 0, -1, 1), (0, 0, 1, 1)
+    obj = bpy.data.objects.new("Шнур", cord)
+    scene.collection.objects.link(obj)
+    obj.parent = pivot
+
     # После сортировки имён эта копия стоит перед клином, исходная плита после.
     barrier = plate.copy()
     barrier.name = "Барьер"
@@ -60,12 +73,12 @@ def create(path):
     shell = bpy.context.object
     shell.name = "Оболочка"
     mesh("Внутри", [(0, 0, 0), (.1, 0, 0), (0, .1, 0)])
-    # Модификатор убирает все грани только на среднем кадре.
+    # Модификатор убирает все грани на 1 и 3. Второй пропуск внутри одного плана.
     part = mesh("Секция", [(-.5, 0, 0), (.5, 0, 0), (0, 0, 2)])
     mask = part.modifiers.new("Маска", 'MASK')
     mask.vertex_group = part.vertex_groups.new(name="Группа").name
-    for frame in range(3):
-        mask.show_viewport = frame == 1
+    for frame in range(5):
+        mask.show_viewport = frame in (1, 3)
         mask.keyframe_insert(data_path="show_viewport", frame=frame)
 
     other = mesh("Декор", base)
@@ -73,9 +86,76 @@ def create(path):
     paint = bpy.data.materials.new("Краска")
     for obj in (plate, other):
         obj.data.materials.append(paint)
+    clothing()
+    joints(scene)
     cameras(scene)
+    platform(scene)
     scene.frame_set(0)
     bpy.ops.wm.save_as_mainfile(filepath=str(path))
+
+
+def clothing():
+    # Только первые три вершины должны быть под тканью, четвёртая открыта.
+    body = mesh("Манекен", [(-.5, -.5, 0), (.5, -.5, 0), (0, .5, 0), (3, .5, 0)],
+                [(0, 1, 2), (2, 1, 3)])
+    body.vertex_groups.new(name="Спина").add([0, 1, 2], 1, 'REPLACE')
+    cloth = mesh("Накидка", [(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [(0, 1, 2, 3)])
+    body.location.x = cloth.location.x = 20
+    cloth.scale.z = 4
+    for frame, z in enumerate((.125, -.125, .03125, .5, .125)):
+        cloth.location.z = z
+        cloth.location.x = 20.75 if frame == 4 else 20
+        cloth.keyframe_insert(data_path="location", frame=frame)
+
+
+def joints(scene):
+    scene.unit_settings.system = "METRIC"
+    scene.unit_settings.scale_length = .01
+    floor = mesh("Настил", [(-2, -.5, 0), (2, -.5, 0), (2, .5, 0), (-2, .5, 0)],
+                 [(0, 1, 2, 3)])
+    floor.location = (3, 12, 5)
+    floor.rotation_euler.x = math.pi / 4
+    floor.scale = (2, 1, .5)
+    warped = mesh("Изгиб", [(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, .1)], [(3, 2, 1, 0)])
+    warped.parent = floor
+    # Полосы пересекаются крестом. У стойки выбрана нижняя грань куба.
+    bpy.ops.mesh.primitive_cube_add(size=2)
+    post = bpy.context.object
+    post.name = "Стойка"
+    post.parent = floor
+    post.scale = (.25, 1, 1)
+    # Зазоры в BU равны половине локальных смещений. На 3 общее ребро,
+    # на 4 разрыв в проекции, на 5 наклон, на 6 вырожденный масштаб.
+    for frame, dz in enumerate((0, .25, -.0625, 0, 0, 0, 0)):
+        post.location = (2.25 if frame == 3 else 3 if frame == 4 else 0, 0, 1 + dz)
+        post.rotation_euler.x = .1 if frame == 5 else 0
+        post.scale.z = 0 if frame == 6 else 1
+        for key in ("location", "rotation_euler", "scale"):
+            post.keyframe_insert(data_path=key, frame=frame)
+
+
+def platform(scene):
+    # Две наклонные площадки движутся вместе. Их локальные начала различаются.
+    deck = bpy.data.objects.new("Тележка", None)
+    scene.collection.objects.link(deck)
+    deck.scale = (2, 1, .5)
+    deck.rotation_euler.x = math.pi / 4
+    other = bpy.data.objects.new("Прицеп", None)
+    scene.collection.objects.link(other)
+    other.parent = deck
+    other.location.x = 2
+    sole = mesh("Стопа.001", [(-.5, -.5, 0), (.5, -.5, 0), (0, 1, 0)])
+    sole.parent = deck
+    mesh("Стопа.002", [(0, 0, 0), (1, 0, 0), (0, 1, 0)]).parent = other
+    for frame in range(7):
+        deck.location = (-20 + frame, frame, frame)
+        deck.rotation_euler.z = frame * math.pi / 4
+        deck.keyframe_insert(data_path="location", frame=frame)
+        deck.keyframe_insert(data_path="rotation_euler", frame=frame)
+        # 0 → 1 без сдвига, 2 → 3 сдвиг на 0,5 BU, на 4 отрыв на 0,1 BU.
+        sole.location = (0 if frame < 3 else .25, 0, .2 if frame == 4 else 0)
+        sole.keyframe_insert(data_path="location", frame=frame)
+    scene.timeline_markers.new("Повтор", frame=6).camera = scene.timeline_markers["Деталь"].camera
 
 
 def cameras(scene):

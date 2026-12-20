@@ -20,6 +20,7 @@ class SceneTests(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         cls.scene = Path(temp.name) / "Проверка пары.blend"
         subprocess.run([*BLENDER, ROOT / "tests/fixture.py", "--", cls.scene], check=True)
+        cls.input_file = cls.scene
         cls.original = cls.scene.read_bytes()
 
     def tearDown(self):
@@ -27,7 +28,7 @@ class SceneTests(unittest.TestCase):
         self.assertEqual(self.original, self.scene.read_bytes())
 
     def run_cli(self, *args, code=0):
-        proc = subprocess.run([*BLENDER, ROOT / "scripts" / self.script, "--", self.scene, *args],
+        proc = subprocess.run([*BLENDER, ROOT / "scripts" / self.script, "--", self.input_file, *args],
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.assertEqual(proc.returncode, code, proc.stdout)
         return proc.stdout
@@ -57,6 +58,15 @@ class ContactTests(SceneTests):
         self.assertAlmostEqual(abs(x - 3), .2, delta=1e-5)
         self.assertAlmostEqual(y, 4, delta=1e-5)
         self.assertAlmostEqual(z, 5, delta=1e-5)
+
+    def test_details_follow_selected_object(self):
+        rows = self.report("0-2", "Клин", "Плита", "--details")["results"]
+        self.assertAlmostEqual(rows[0]["distance_upper_bound"], .125, delta=1e-5)
+        self.assertAlmostEqual(rows[1]["distance_upper_bound"], 0, delta=1e-5)
+        self.assertEqual([r["group"] for r in rows[2]["regions"]], ["Конец"])
+        reverse, = self.report("2", "Плита", "Клин", "--details")["results"]
+        self.assertEqual(reverse["point_world"], rows[2]["point_world"])
+        self.assertIsNone(reverse["regions"][0]["group"])
 
     def test_only_second_mesh_has_crossing_edges(self):
         data = self.report("0-2", "Барьер", "Клин", code=3)
@@ -95,7 +105,7 @@ class ContactTests(SceneTests):
         for frames, name, reason in [
             ("0", "Нет", "нет объекта"), ("0", "Клин", "разных"),
             ("0", "Ось", "EMPTY"), ("2-0", "Плита", "Допустимые"),
-            ("3", "Плита", "Допустимые"), ("0-", "Плита", "диапазон"),
+            ("7", "Плита", "Допустимые"), ("0-", "Плита", "диапазон"),
         ]:
             with self.subTest(frames=frames, name=name):
                 self.assertIn(reason, self.run_cli(frames, "Клин", name, code=2))

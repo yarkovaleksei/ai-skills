@@ -103,7 +103,7 @@ def project(scene, graph, obj, cam):
         issues.append("near_clip")
     if high > far:
         issues.append("far_clip")
-    row = dict(camera=cam.name, projection=data.type, depth=(low, high),
+    row = dict(projection=data.type, depth=(low, high),
                clip=(near, far), issues=issues, bounds=None, rays=[],
                hide_render=obj.evaluated_get(graph).hide_render)
     if high <= 0:
@@ -147,25 +147,14 @@ def project(scene, graph, obj, cam):
 
 def validate(args):
     path, scene, (obj,), frames = scene_check.inputs(args)
-    if not all(frame in frames for frame in args.cuts):
-        raise ValueError("Укажите первые кадры планов внутри диапазона проверки")
 
     def observe(graph):
         if not scene.camera or scene.camera.type != "CAMERA":
             raise ValueError("Нет активной камеры")
         return project(scene, graph, obj, scene.camera.evaluated_get(graph))
 
-    rows = scene_check.measure_frames(scene, frames, observe)
-    cuts = set(args.cuts)
-    cuts.update(m.frame for m in scene.timeline_markers if m.camera)
-    start = previous = None
-    for row in rows:
-        camera = row.get("camera")
-        if not previous or previous != camera or row["frame"] in cuts:
-            start = row["frame"]
-        row["shot_start"] = start if camera else None
-        previous = camera
-    options = ["--cuts", *map(str, args.cuts)] if args.cuts else []
+    rows = scene_check.measure_shots(scene, frames, observe, args.cuts)
+    options = scene_check.cut_options(args.cuts)
     report = scene_check.report(args, __file__, path, scene, frames, rows, LIMITS, options)
     report.update(cuts=args.cuts, render_border=scene.render.use_border)
     return report
@@ -189,6 +178,5 @@ def display(report):
 
 
 if __name__ == "__main__":
-    parser = scene_check.parser_for(__file__, 1)
-    parser.add_argument("--cuts", type=int, nargs="+", default=[], help="первые кадры новых планов")
+    parser = scene_check.parser_for(__file__, 1, shots=True)
     scene_check.run(parser, validate, display)
