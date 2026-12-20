@@ -10,7 +10,7 @@
 
 | Скилл | Для чего | Что требуется |
 | --- | --- | --- |
-| [**Проверка сцен Blender**](skills/blender-validation/README.md) | Контакт двух сеток в сохранённой сцене по кадрам, мировые координаты и JSON без рендера | Blender со встроенным Python, проверено на 5.3.0 |
+| [**Проверка сцен Blender**](skills/blender-validation/README.md) | Контакт сеток, кадрирование детали и перекрытия по лучам в сохранённой сцене. Покадровый JSON без рендера | Blender со встроенным Python, проверено на 5.3.0 |
 | [**Звукограм**](skills/zvukogram/README.md) | Поиск звуковых эффектов, ссылки для прослушивания, скачивание выбранных записей в оригинале, MP3, WAV или OGG | Python 3.11+, uv, подключение локального MCP-сервера; FFmpeg для конвертации |
 | [**Suno Songwriter**](skills/suno-songwriter/README.md) | Оригинальные тексты песен, редактура смысла, рифмы и ритма, промпты Suno, доработка по результатам генерации | Агент с поддержкой скиллов; генерация выполняется пользователем в Suno |
 | [**Рисованный клип**](skills/illustrated-clip/README.md) | План и продолжение по START.txt, режиссура, подбор и повторное использование 3D-моделей для клипов и мультсериалов, анимация вырезок на Cairo, потоковая сборка с кэшем планов, 4K и сверка копий | Для сборки Python 3.11+, Pillow и FFmpeg. Для отдельных задач NumPy, C++17 с Cairo или Real-ESRGAN NCNN Vulkan с ImageMagick |
@@ -89,6 +89,8 @@ npx skills remove suno-songwriter --agent codex --global
 
 > Проверь в файле Мастерская.blend объекты Плита и Клин с кадра 0 по 2. Пересечение запрещено. Покажи, на каком кадре и в какой точке оно возникает.
 
+> Проверь, попадает ли объект Метка в рамку камеры на кадрах 0–2 в Мастерская.blend. На 1 склейка при одной камере. Что перекрывает метку?
+
 **Звукограм**
 
 > Найди три коротких стука в деревянную дверь. Пришли ссылки послушать, пока не скачивай.
@@ -121,7 +123,7 @@ npx skills remove suno-songwriter --agent codex --global
     ├── blender-validation/
     │   ├── SKILL.md
     │   ├── agents/openai.yaml
-    │   ├── scripts/           Проверка контакта в Blender
+    │   ├── scripts/           Контакт и проекция в Blender
     │   └── tests/             Генератор сцены и тесты командной строки
     ├── illustrated-clip/
     │   ├── SKILL.md
@@ -158,7 +160,7 @@ npx skills add . --list
 
 Первая команда проверяет метаданные скиллов, совпадение имён с каталогами, переносимость и локальные Markdown-ссылки. Тесты Звукограма используют вымышленные HTML-страницы и аудио, созданное в памяти: обращения к сайту и скачивание записей не нужны. Для проверки конвертации нужен FFmpeg; без него соответствующий тест пропускается. Сценарии Suno проверяются вручную по [списку](skills/suno-songwriter/tests/regression-cases.md).
 
-Для проверки [контакта двух сеток](skills/blender-validation/README.md) с Blender в PATH запустите `python3 -B -m unittest discover -s skills/blender-validation/tests -v`.
+Для проверки [контакта и кадрирования](skills/blender-validation/README.md) с Blender в PATH запустите `python3 -B -m unittest discover -s skills/blender-validation/tests -v`.
 
 Для проверки рисованного клипа с Pillow и FFmpeg запустите `python3 -B -m unittest discover -s skills/illustrated-clip/tests -v`. Подробности и зависимости приведены в [руководстве](skills/illustrated-clip/README.md).
 

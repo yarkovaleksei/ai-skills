@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 BLENDER = ["blender", "-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "2", "-P"]
 
 
-class ContactTests(unittest.TestCase):
+class SceneTests(unittest.TestCase):
+    script = "contact.py"
+
     @classmethod
     def setUpClass(cls):
         temp = tempfile.TemporaryDirectory()
@@ -25,7 +27,7 @@ class ContactTests(unittest.TestCase):
         self.assertEqual(self.original, self.scene.read_bytes())
 
     def run_cli(self, *args, code=0):
-        proc = subprocess.run([*BLENDER, ROOT / "scripts/contact.py", "--", self.scene, *args],
+        proc = subprocess.run([*BLENDER, ROOT / "scripts" / self.script, "--", self.scene, *args],
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.assertEqual(proc.returncode, code, proc.stdout)
         return proc.stdout
@@ -38,6 +40,8 @@ class ContactTests(unittest.TestCase):
         self.assertEqual(data["exit_code"], code)
         return data
 
+
+class ContactTests(SceneTests):
     def test_world_space_and_order(self):
         data = self.report("0-2", "Плита", "Клин")
         self.assertEqual((data["requested"], data["checked"]), (3, 3))

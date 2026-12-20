@@ -1,14 +1,11 @@
 """Покадровая проверка двух поверхностей без рендера и сохранения сцены."""
-import argparse
-from collections import Counter
-import json
-from math import isfinite
 from pathlib import Path
-import shlex
 import sys
 
-import bpy
 from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scene_check
 
 
 EPS = 1e-5
@@ -28,20 +25,8 @@ LIMITS = (
 
 class Surface:
     def __init__(self, obj, graph):
-        evaluated = obj.evaluated_get(graph)
-        if not evaluated.is_evaluated or obj.name not in graph.objects:
-            raise ValueError(f"{obj.name} отсутствует в вычисленном слое")
-        data = evaluated.data
-        matrix = evaluated.matrix_world
         self.name = obj.name
-        self.points = [matrix @ vertex.co for vertex in data.vertices]
-        if not all(isfinite(x) for point in self.points for x in point):
-            raise ValueError(f"{obj.name} содержит некорректные координаты")
-        self.faces = [tuple(face.vertices) for face in data.loop_triangles]
-        # При нулевом масштабе топология остаётся, но измерять уже нечего.
-        if not any((self.points[j] - self.points[i]).cross(
-                self.points[k] - self.points[i]).length_squared for i, j, k in self.faces):
-            raise ValueError(f"{obj.name} не содержит треугольников ненулевой площади")
+        self.points, self.faces = scene_check.world_mesh(obj, graph)
         self.tree = BVHTree.FromPolygons(self.points, self.faces, all_triangles=True)
 
     def triangle(self, index):
@@ -98,58 +83,21 @@ def observe(first, second):
 def measure(scene, objects, frames):
     # Канонический порядок делает выбор примера независимым от порядка аргументов.
     ordered = sorted(objects, key=lambda obj: obj.name)
-    results = []
-    for frame in frames:
-        try:
-            scene.frame_set(frame)
-            graph = bpy.context.evaluated_depsgraph_get()
-            result = observe(*(Surface(obj, graph) for obj in ordered))
-        except (ValueError, RuntimeError) as error:
-            result = dict(status="skipped", reason=str(error))
-        results.append(dict(frame=frame, **result))
-    return results
+    return scene_check.measure_frames(
+        scene, frames, lambda graph: observe(*(Surface(obj, graph) for obj in ordered))
+    )
 
 
 def validate(args):
-    path = args.file.resolve(strict=True)
-    if path.suffix.lower() != ".blend" or not path.is_file():
-        raise ValueError("Нужен сохранённый файл .blend")
-    if "FINISHED" not in bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=False, use_scripts=False):
-        raise ValueError(f"Не удалось открыть {path}")
-    scene = bpy.context.scene
-    left, sep, right = args.frames.partition("-")
-    if not left.isdecimal() or (sep and not right.isdecimal()):
-        raise ValueError("Задайте кадр или диапазон вида 0-12")
-    start, end = int(left), int(right if sep else left)
-    if not scene.frame_start <= start <= end <= scene.frame_end:
-        raise ValueError(f"Допустимые кадры {scene.frame_start}–{scene.frame_end} по возрастанию")
-    if args.names[0] == args.names[1]:
-        raise ValueError("Нужны два разных объекта")
-    objects = []
-    for name in args.names:
-        obj = scene.objects.get(name)
-        if obj is None:
-            raise ValueError(f"В сцене нет объекта {name!r}")
-        if obj.type != "MESH":
-            raise ValueError(f"{name!r} имеет тип {obj.type}, требуется MESH")
-        objects.append(obj)
-
-    frames = range(start, end + 1)
+    path, scene, objects, frames = scene_check.inputs(args)
     rows = measure(scene, objects, frames)
-    counts = Counter(row["status"] for row in rows)
-    violations = counts["crossing"] if args.forbid_crossing else None
-    code = 3 if counts["skipped"] else 4 if violations else 0
-    command = ["blender", "-b", "--factory-startup", "--disable-autoexec",
-               "--python-exit-code", "2", "-P", str(Path(__file__).resolve()),
-               "--", str(path), args.frames, *args.names]
-    if args.forbid_crossing:
-        command.append("--forbid-crossing")
-    return dict(file=str(path), scene=scene.name, blender=bpy.app.version_string,
-                objects=args.names, units="BU", unit_system=scene.unit_settings.system,
-                scale_length=scene.unit_settings.scale_length, epsilon=EPS,
-                start=start, end=end, requested=len(frames), checked=len(frames) - counts["skipped"],
-                counts=counts, forbid_crossing=args.forbid_crossing, violations=violations,
-                results=rows, limitations=LIMITS, repeat=shlex.join(command), exit_code=code)
+    options = ["--forbid-crossing"] if args.forbid_crossing else []
+    report = scene_check.report(args, __file__, path, scene, frames, rows, LIMITS, options)
+    violations = report["counts"]["crossing"] if args.forbid_crossing else None
+    report.update(epsilon=EPS, forbid_crossing=args.forbid_crossing, violations=violations)
+    if violations and not report["exit_code"]:
+        report["exit_code"] = 4
+    return report
 
 
 def display(report):
@@ -162,32 +110,15 @@ def display(report):
         if "gap_axis" in row:
             detail = f"зазор по {row['gap_axis']} ≥ {row['gap_lower_bound']:.7g} BU"
         print(row["frame"], LABELS[row["status"]], detail)
-    print(f"Кадры {report['start']}–{report['end']} · проверено {report['checked']}/{report['requested']}")
-    print(", ".join(f"{LABELS[key]} — {n}" for key, n in report["counts"].items()))
     if report["forbid_crossing"]:
         print("Нарушений запрета пересечения на проверенных кадрах —", report["violations"])
-    print(LIMITS)
-    print("Повтор:", report["repeat"])
+    scene_check.summary(report, LABELS)
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="contact.py")
-    parser.add_argument("file", type=Path)
-    parser.add_argument("frames", help="кадр или диапазон включительно")
-    parser.add_argument("names", nargs=2, help="имена объектов MESH")
+    parser = scene_check.parser_for(__file__, 2)
     parser.add_argument("--forbid-crossing", action="store_true", help="считать пересечение нарушением")
-    parser.add_argument("--json", type=Path, help="новый файл отчёта")
-    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    try:
-        report = validate(args)
-        display(report)
-        if args.json:
-            with args.json.open("x", encoding="utf-8") as output:
-                json.dump(report, output, ensure_ascii=False, indent=2, allow_nan=False)
-    except (OSError, ValueError, RuntimeError) as error:
-        parser.error(str(error))
-    if report["exit_code"]:
-        sys.exit(report["exit_code"])
+    scene_check.run(parser, validate, display)
 
 
 if __name__ == "__main__":

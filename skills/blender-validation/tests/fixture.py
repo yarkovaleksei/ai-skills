@@ -73,8 +73,50 @@ def create(path):
     paint = bpy.data.materials.new("Краска")
     for obj in (plate, other):
         obj.data.materials.append(paint)
+    cameras(scene)
     scene.frame_set(0)
     bpy.ops.wm.save_as_mainfile(filepath=str(path))
+
+
+def cameras(scene):
+    # Отдельная площадка. У первой камеры на глубине 4 рамка ±4 × ±2,
+    # у второй на любой глубине ±2 × ±1. Вторая смещена вправо на 2.
+    scene.render.resolution_x = scene.render.resolution_y = 500
+    scene.render.pixel_aspect_x = 2
+    for frame, name, mode, x in [(0, "Общая", "PERSP", 100), (2, "Деталь", "ORTHO", 102)]:
+        data = bpy.data.cameras.new(name)
+        data.type, data.lens, data.sensor_width = mode, 18, 36
+        data.ortho_scale = 4
+        data.clip_start, data.clip_end = 1, 8
+        cam = bpy.data.objects.new(name, data)
+        scene.collection.objects.link(cam)
+        cam.location.x = x
+        scene.timeline_markers.new(name, frame=frame).camera = cam
+        if not frame:
+            scene.camera = cam
+
+    # Одинаковая проекция на 0 и 1. Щит закрывает метку на 1 и её левый край на 2.
+    def panel(name, x, z, radius):
+        part = mesh(name, [(-radius, -radius, 0), (radius, -radius, 0),
+                           (radius, radius, 0), (-radius, radius, 0)], [(0, 1, 2, 3)])
+        part.location = (x, 0, z)
+        return part
+
+    panel("Метка", 101, -4, .5)
+    panel("Перед срезом", 101, -.5, 2)
+    shield = panel("Щит", 100.5, -2, .4)
+    for frame, x in enumerate((110, 100.5, 100.5)):
+        shield.location.x = x
+        shield.keyframe_insert(data_path="location", frame=frame)
+    panel("Фон", 100, -9, 8)
+    panel("Край", 104, -4, 1)
+    panel("Справа", 106, -4, 1)
+    panel("Позади", 100, 1, 1)
+    mesh("Срез", [(99, 0, -2), (100, 1, -3), (100, 0, 1)])
+    mesh("Полотно", [(90, -8, -6), (110, -8, -6), (100, 12, -6)])
+    # Габариты пересекают кадр, а сами треугольники по обе стороны от него.
+    mesh("Части", [(94, 0, -4), (95, 0, -4), (95, 1, -4),
+                   (106, 0, -4), (105, 0, -4), (105, 1, -4)], [(0, 1, 2), (3, 4, 5)])
 
 
 if __name__ == "__main__":
