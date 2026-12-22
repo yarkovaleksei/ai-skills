@@ -1,0 +1,4 @@
+interface:
+  display_name: "Markdown в HTML"
+  short_description: "Автономные документы с оглавлением и схемами"
+  default_prompt: "Используй $md2html и собери план со всеми его главами в один автономный HTML."
