@@ -144,7 +144,7 @@
     }
     [data-theme="dark"] .topbar { background: rgba(26, 23, 20, 0.85); }
     .topbar-inner {
-      max-width: 1280px;
+      max-width: var(--page-width,1280px);
       margin: 0 auto;
       padding: 10px 20px;
       display: flex;
@@ -176,7 +176,7 @@
     .icon-btn[hidden] { display: none; }
 
     .layout {
-      max-width: 1280px;
+      max-width: var(--page-width,1280px);
       margin: 0 auto;
       display: grid;
       grid-template-columns: 260px 1fr;
@@ -198,7 +198,7 @@
     .toc::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
     .toc-head {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 0 12px 12px;
+      padding: 4px 4px 2px;
     }
     .toc-title {
       font-size: 11px;
@@ -213,7 +213,7 @@
     .toc-nav a {
       display: flex; align-items: center;
       min-height: 36px;
-      padding: 8px 14px;
+      padding: 8px 6px; flex: 1; min-width: 0;
       color: var(--text-muted);
       text-decoration: none;
       font-size: 13.5px;
@@ -228,7 +228,7 @@
       background: var(--accent-soft);
       font-weight: 500;
     }
-    .toc-nav a.lvl-3 { padding-left: 26px; font-size: 12.5px; }
+    .toc-nav a.lvl-3 { font-size: 12.5px; }
     .toc-backdrop {
       display: none;
       position: fixed; inset: 0;
@@ -291,14 +291,14 @@
       text-wrap: balance;
     }
     .content h2 {
-      font-size: 26px;
+      font-size: 1.625em;
       font-weight: 600;
       margin: 56px 0 16px;
       padding-top: 8px;
       position: relative;
     }
     .content h3 {
-      font-size: 19px;
+      font-size: 1.2em;
       font-weight: 600;
       margin: 36px 0 12px;
       position: relative;
@@ -314,7 +314,7 @@
     .content > p,
     .content > ul,
     .content > ol,
-    .content > blockquote { max-width: 75ch; }
+    .content > blockquote { max-width: var(--measure,82ch); }
     .content p { margin: 0 0 16px; text-wrap: pretty; overflow-wrap: anywhere; }
     .content a { color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--accent-border); }
     .content ul, .content ol { padding-left: 24px; margin: 0 0 16px; }
@@ -406,7 +406,7 @@
     .content table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 14px;
+      font-size: .9em;
       background: var(--surface);
       margin: 0;
     }
@@ -500,10 +500,7 @@
         gap: 16px;
         padding: 20px 16px 80px;
       }
-      .topbar-inner { padding: 8px 12px; }
       .doc-header { margin-bottom: 28px; padding-bottom: 20px; }
-
-      .toc-mobile-trigger { display: inline-flex !important; }
 
       .toc {
         position: fixed;
@@ -518,7 +515,6 @@
         transform: translateX(-105%);
         transition: transform 0.25s ease;
       }
-      .toc-head { padding: 4px 4px 12px 8px; }
       .toc-close {
         display: inline-flex !important;
         width: 36px; height: 36px;
@@ -544,15 +540,13 @@
       body.toc-open .toc-backdrop { pointer-events: auto; }
       body.toc-open { overflow: hidden; }
     }
-    @media (min-width: 901px) {
-      .toc-mobile-trigger { display: none !important; }
-    }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
+        /* Даже короткий переход сдвигает узлы во время измерения схемы Mermaid. */
+        transition: none !important;
         scroll-behavior: auto !important;
       }
       html { scroll-behavior: auto; }
@@ -566,8 +560,7 @@
       .content pre, .callout, .compare-card, .step, .diagram { break-inside: avoid; }
       .doc-footer { break-before: avoid; }
     }
-    .toc-nav a.lvl-1 { font-weight: 680; margin-top: 12px; }
-    .toc-nav a.lvl-1:first-child { margin-top: 0; }
+    .toc-nav a.lvl-1 { font-weight: 680; }
     .toc-nav a.active, .content a[href] { color: var(--accent-strong); }
     .content a:not([href]) { color: inherit; border: 0; }
     .content :is(h1,h2,h3,h4), .doc-header { scroll-margin-top: 0; overflow-wrap: anywhere; }
@@ -584,8 +577,7 @@
     .doc-subtitle:empty { display: none; }
     .content .chapter { margin: 58px 0 26px; padding: 26px 0 0; border-top: 3px solid var(--accent); font-size: clamp(26px,3vw,36px); }
     .content h2 { margin-top: 32px; }
-    .content h4 { font-size: 17px; text-transform: none; letter-spacing: normal; }
-    .content > p, .content > ul, .content > ol { max-width: 82ch; }
+    .content h4 { font-size: 1.06em; text-transform: none; letter-spacing: normal; }
     .content > ol { list-style: none; padding: 0; }
     .content > ol > li { position: relative; padding: 8px 0 18px 46px; margin: 0; }
     .content > ol > li::before {
@@ -611,7 +603,7 @@
     }
     .content .diagram img { border: 0; box-shadow: none; margin: 12px auto 0; display: block; min-width: 580px; width: 100%; max-height: 68vh; object-fit: contain; }
     .content .diagram figcaption { margin: 0; font-weight: 600; text-align: left; color: var(--text-muted); }
-    .content th { white-space: normal; font-size: 12px; }
+    .content th { white-space: normal; font-size: .86em; }
     .content td { line-height: 1.55; }
     .content td:first-child { font-weight: 590; color: var(--text); min-width: 155px; }
     .content td, .content th { overflow-wrap: anywhere; }
@@ -620,7 +612,7 @@
     .content tr:hover td { background: var(--surface-2); }
     .content pre { padding-right: 50px; }
     .content .doc-footer { overflow-wrap: anywhere; }
-    .content > p:has(> a:first-child):has(> a:last-child) { font-size: 14px; }
+    .content > p:has(> a:first-child):has(> a:last-child) { font-size: .875em; }
     .content .doc-footer { flex-wrap: wrap; }
     .content h1, .content pre, .content details { max-width: 100%; }
     .content .image-alt { color: var(--text-muted); }
@@ -642,6 +634,7 @@
       .content h3, .content strong, .content a[href], .content code, .content pre,
       .content p, .content blockquote, .content .diagram { background: white; color: black; }
     }
+{{STYLES}}
   </style>
 </head>
 <body>
@@ -668,16 +661,20 @@
     <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-changes" viewBox="0 0 24 24"><path stroke-linecap="round" d="M3 7h17l-4-4M21 17H4l4 4"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path stroke-linejoin="round" d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
   </svg>
 
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <button class="icon-btn toc-mobile-trigger" id="toc-toggle" aria-label="{{TOC_TITLE}}" title="{{TOC_TITLE}}">
+        <button class="icon-btn" aria-controls="toc" id="toc-toggle" aria-label="{{TOC_TITLE}}" title="{{TOC_TITLE}}">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg>
         </button>
-        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="var(--accent-strong)"/><path d="M7 8h12M7 13h7M7 18h10" stroke="var(--surface)" stroke-width="2.2" stroke-linecap="round"/></svg>
-        <span>{{BRAND_LABEL}}</span>
+        <nav id="crumbs"></nav>
       </div>
       <div class="topbar-actions">
         <button class="icon-btn" id="print" title="{{PRINT_TOOLTIP}}" aria-label="{{PRINT_TOOLTIP}}">
@@ -694,11 +691,13 @@
 
   <div class="layout">
     <aside class="toc" id="toc" aria-label="{{TOC_TITLE}}">
-      <div class="toc-head">
-        <p class="toc-title">{{TOC_TITLE}}</p>
-        <button class="toc-close" aria-label="{{CLOSE_LABEL}}">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg>
-        </button>
+      <div class="toc-tools">
+        <div class="toc-head">
+          <button class="toc-title" aria-pressed="true">{{TOC_TITLE}}</button>
+          <button class="toc-close" aria-label="{{CLOSE_LABEL}}">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg>
+          </button>
+        </div>
       </div>
       <nav class="toc-nav" id="toc-nav">
         {{TOC}}
@@ -755,8 +754,6 @@
 
       {{BODY}}
 
-
-
       <footer class="doc-footer">
         <a href="#main">md2html</a>
         <span>{{FOOTER_NOTE}}</span>
@@ -765,7 +762,12 @@
   </div>
   {{LIBRARY}}
   <script nonce="{{NONCE}}">
+(() => {
 {{SCRIPT}}
+drawer(!mobile.matches && !prefs.hidden);
+apply();
+track();
+})();
   </script>
   <!--
 {{LICENSE}}

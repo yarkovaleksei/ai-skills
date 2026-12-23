@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["markdown-it-py==4.4.0"]
+# dependencies = ["markdown-it-py==4.4.0", "pillow==13.0.0", "pygments==2.21.1", "defusedxml==0.7.1"]
 # ///
 """Собирает автономную страницу только из явно перечисленных документов."""
 import argparse
@@ -16,6 +16,10 @@ import tempfile
 from urllib.parse import unquote, urlsplit
 
 from markdown_it import MarkdownIt
+
+from changes import comparison
+from formatting import decorate, highlight_code
+from illustrations import Illustrations
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
@@ -58,13 +62,30 @@ def safe_link(href, path, anchors):
         return None
 
 
-def render(paths, *, lang="ru", label="", subtitle="", overview="", caption=""):
+def render(paths, *, lang="ru", label="", subtitle="", overview="", caption="", chapter_levels=None,
+           images="local", image_roots=(), image_max_side=None):
     toc, printing, theme, close, skip, brand, minutes, sources, diagram_title, code = LABELS[lang]
-    md = MarkdownIt("commonmark", {"html": False, "maxNesting": 40}).enable(["table", "strikethrough"])
+    md = MarkdownIt("commonmark", {"html": False, "maxNesting": 40, "highlight": highlight_code})
+    md.enable(["table", "strikethrough"])
+    illustrations = Illustrations(images, image_roots, image_max_side)
     docs, anchors, headings = [], {}, []
     words = 0
+    paths = [Path(p).resolve() for p in paths]
+    depths = chapter_levels.split(",") if chapter_levels is not None else ["1"] * len(paths)
+    if len(depths) != len(paths):
+        raise ValueError("Укажите один уровень на каждый файл в --chapter-levels")
+    last = 0
     for i, path in enumerate(paths):
-        path = Path(path).resolve()
+        if depths[i] not in ("1", "2", "3") or int(depths[i]) > last + 1:
+            raise ValueError("Начните с 1 и не пропускайте уровни вложенности 1–3")
+        last = int(depths[i])
+        # Номер главы меняется при вставке файла. Для состояния чтения нужен
+        # постоянный ключ без абсолютного пути и без привязки к порядку аргументов.
+        try:
+            relative = os.path.relpath(path, paths[0].parent)
+        except ValueError:  # Файлы на разных дисках в Windows.
+            relative = str(path)
+        source = digest(os.fsencode(relative))[:16]
         if path.suffix.lower() not in (".md", ".markdown") or not path.is_file():
             raise ValueError(f"Нужен файл Markdown: {path.name}")
         if (str(path), "") in anchors:
@@ -92,12 +113,14 @@ def render(paths, *, lang="ru", label="", subtitle="", overview="", caption=""):
             t.attrSet("id", ident)
             level = int(t.tag[1])
             if level <= 3:
-                headings.append(f'<a href="#{ident}" class="lvl-{level}">{escape(title)}</a>')
+                chapter = f' data-source="{source}" data-depth="{depths[i]}"' if level == 1 else ""
+                headings.append(f'<a href="#{ident}" class="lvl-{level}"{chapter}>{escape(title)}</a>')
             if i and level == 1:
                 t.attrSet("class", "chapter")
             if i == 0 and j == 0:
                 main_title = title or path.stem
                 cover = ident
+        decorate(tokens, lang, source)
 
     def fence(renderer, tokens, index, options, env):
         t = tokens[index]
@@ -108,10 +131,19 @@ def render(paths, *, lang="ru", label="", subtitle="", overview="", caption=""):
             return f"<details><summary>{code}</summary>{block}</details>"
         return block
 
+    def image(renderer, tokens, index, options, env):
+        t = tokens[index]
+        alt = escape(renderer.renderInlineAsText(t.children or [], options, env))
+        uri = illustrations.get(t.attrGet("src"), env["document"])
+        caption = escape(t.attrGet("title") or "") or alt
+        if not uri:
+            return f'<span class="image-alt">[{alt or caption or "img"}]</span>'
+        text = f'<span class="caption">{caption}</span>' if caption else ""
+        return (f'<span class="illustration"><img src="{uri}" alt="{alt}">{text}</span>')
+
     original_fence = md.renderer.rules["fence"]
     md.add_render_rule("fence", fence)
-    md.add_render_rule("image", lambda self, ts, n, opts, env:
-                       '<span class="image-alt">[' + escape(ts[n].content or "img") + ']</span>')
+    md.add_render_rule("image", image)
     md.add_render_rule("table_open", lambda *_: '<div class="table-wrap" tabindex="0"><table>')
     md.add_render_rule("table_close", lambda *_: '</table></div>')
     bodies = []
@@ -126,10 +158,11 @@ def render(paths, *, lang="ru", label="", subtitle="", overview="", caption=""):
                             child.attrSet("rel", "noreferrer noopener")
                         else:
                             child.attrs.pop("href", None)
+        env = {"document": path}
         if i == 0:
-            cover_html = md.renderer.renderInline(tokens[1].children, md.options, {}) or escape(main_title)
+            cover_html = md.renderer.renderInline(tokens[1].children, md.options, env) or escape(main_title)
         # Заголовок первой главы уже есть на обложке.
-        bodies.append(md.renderer.render(tokens[3:] if i == 0 else tokens, md.options, {}))
+        bodies.append(md.renderer.render(tokens[3:] if i == 0 else tokens, md.options, env))
 
     body = "\n".join(bodies)
     intro = diagram(overview, caption or diagram_title, overview=True) if overview else ""
@@ -148,14 +181,16 @@ def render(paths, *, lang="ru", label="", subtitle="", overview="", caption=""):
     names = ", ".join(f"{p.parent.name}/{p.name}" if names.count(p.name) > 1 else p.name
                       for p, _ in docs)
     values = dict(LANG=lang, NONCE=nonce, TITLE=escape(main_title), HEADING=cover_html, COVER=cover,
-                  DOC_TYPE=escape(label or brand), SUBTITLE=escape(subtitle), BRAND_LABEL=brand,
+                  DOC_TYPE=escape(label or brand), SUBTITLE=escape(subtitle),
                   TOC_TITLE=toc, PRINT_TOOLTIP=printing, THEME_TOOLTIP=theme,
                   SKIP_LINK_LABEL=skip, CLOSE_LABEL=close, DATE=date.today().strftime("%d.%m.%Y"),
                   READ_TIME=f"{max(1, round(words / 250))} {minutes}",
                   SOURCE_FILE=escape(paths[0].name) if len(docs) == 1 else f"Markdown × {len(docs)}",
                   FOOTER_NOTE=f"{sources} · {escape(names)}", TOC="\n".join(headings),
                   BODY=body, DIAGRAM=intro, LIBRARY=library, LICENSE="\n".join(licenses),
-                  SCRIPT=(ASSETS / "reader.js").read_text())
+                  STYLES=(ASSETS / "reader.css").read_text(),
+                  SCRIPT="\n".join((ASSETS / name).read_text()
+                                   for name in ("reader.js", "search.js", "diagrams.js", "tables.js", "review.js")))
     # Одна подстановка исключает повторную обработку фигурных скобок в документе.
     return re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: values[m[1]],
                   (ASSETS / "template.html").read_text())
@@ -165,23 +200,36 @@ def digest(data):
     return blake2b(data, digest_size=32).hexdigest()
 
 
-def save(target, page, refresh):
+def save(target, page, refresh, *, changes=False):
     target = target.parent.resolve() / target.name
     if target.suffix.lower() != ".html" or target.is_symlink():
         raise ValueError("Выберите обычный файл .html без символической ссылки")
     # Состояние генератора хранится у пользователя, отдельно от пересылаемого HTML.
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "md2html"
     record = state / digest(os.fsencode(target))
+    if changes and not (refresh and target.is_file()):
+        raise ValueError("--changes требует --refresh и ранее созданного HTML по тому же пути")
+    replace = refresh and target.exists()
+    if replace:
+        error = "HTML изменён вручную или создан вне скилла. Выберите новый путь."
+        if not record.is_file() or record.is_symlink() or not target.is_file():
+            raise ValueError(error)
+        previous = target.read_bytes()
+        if record.read_text() != digest(previous):
+            raise ValueError(error)
+        if changes:
+            report = comparison(previous.decode(), page)
+            page = page.replace("</main>", "</main>" + report, 1)
     data = page.encode()
     state.mkdir(parents=True, mode=0o700, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as handle:
         temp = Path(handle.name)
         handle.write(data)
     try:
-        if refresh and target.exists():
-            if (not record.is_file() or record.is_symlink() or not target.is_file()
-                    or record.read_text() != digest(target.read_bytes())):
-                raise ValueError("HTML изменён вручную или создан вне скилла. Выберите новый путь.")
+        if replace:
+            # Пока строили отчёт и писали временный файл, исходник могли изменить.
+            if target.is_symlink() or target.read_bytes() != previous:
+                raise ValueError(error)
             os.replace(temp, target)
         else:
             os.link(temp, target)
@@ -199,13 +247,24 @@ def main():
     parser.add_argument("--lang", choices=LABELS, default="ru")
     for option in ("label", "subtitle", "overview", "caption"):
         parser.add_argument("--" + option, default="")
+    parser.add_argument("--chapter-levels", help="Уровни глав в оглавлении по порядку файлов, например 1,1,2")
+    parser.add_argument("--images", choices=("local", "all", "off"), default="local")
+    parser.add_argument("--image-root", action="append", type=Path, default=[])
+    parser.add_argument("--image-max-side", type=int, help="Длинная сторона растра в пикселях")
     parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--changes", action="store_true",
+                        help="При --refresh встроить разницу с предыдущим HTML, включая удалённый текст")
     args = parser.parse_args()
+    if args.image_max_side is not None and args.image_max_side < 1:
+        parser.error("--image-max-side должен быть положительным")
+    if any(not root.is_dir() for root in args.image_root):
+        parser.error("--image-root должен указывать на каталог")
     output = args.out or args.files[0].with_suffix(".html")
     try:
         page = render(args.files, lang=args.lang, label=args.label, subtitle=args.subtitle,
-                      overview=args.overview, caption=args.caption)
-        save(output, page, args.refresh)
+                      overview=args.overview, caption=args.caption, chapter_levels=args.chapter_levels,
+                      images=args.images, image_roots=args.image_root, image_max_side=args.image_max_side)
+        save(output, page, args.refresh, changes=args.changes)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(output.resolve())

@@ -69,6 +69,31 @@ A --> B
         self.assertEqual(page.count('href="#doc2-мой-шаг"'), 2)
         self.assertIn("&lt;ok&gt;", page)
 
+    def test_nested_chapters_and_reading_keys(self):
+        part = self.root / "part.md"
+        intro = self.root / "intro.md"
+        part.write_text("# Глава\n\n## Шаг")
+        intro.write_text("# Введение")
+
+        def chapters(page):
+            self.assertNotIn(str(self.root), page)
+            return [a for n, a in Tags(page).tags if n == "a" and "data-depth" in a]
+
+        before = chapters(render([self.source, part]))
+        after = chapters(render([self.source, intro, part], chapter_levels="1,1,2"))
+        self.assertEqual([a["data-depth"] for a in before], ["1", "1"])
+        self.assertEqual([a["data-depth"] for a in after], ["1", "1", "2"])
+        self.assertEqual(before[-1]["data-source"], after[-1]["data-source"])
+        self.assertNotEqual(before[0]["data-source"], before[1]["data-source"])
+        self.assertEqual(after[-1]["href"], "#doc3-глава")
+
+    def test_invalid_chapter_levels(self):
+        second = self.root / "part.md"
+        second.write_text("# Глава")
+        for levels in ["1", "2,2", "1,3", "1,x", "1,2,1"]:
+            with self.subTest(levels=levels), self.assertRaises(ValueError):
+                render([self.source, second], chapter_levels=levels)
+
     def test_mermaid_only_when_needed(self):
         page = render([self.source], overview="flowchart LR\nA-->B")
         tags = Tags(page).tags
