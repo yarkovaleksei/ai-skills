@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["markdown-it-py==4.4.0", "pillow==13.0.0", "pygments==2.21.1", "defusedxml==0.7.1"]
+# dependencies = ["markdown-it-py==4.4.0", "pillow==13.0.0", "pygments==2.21.1", "defusedxml==0.7.1", "pyyaml==6.0.5"]
 # ///
 """Собирает автономную страницу только из явно перечисленных документов."""
 import argparse
@@ -20,6 +20,7 @@ from markdown_it import MarkdownIt
 from changes import comparison
 from formatting import decorate, highlight_code
 from illustrations import Illustrations
+from plan_config import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
@@ -64,6 +65,8 @@ def safe_link(href, path, anchors):
 
 def render(paths, *, lang="ru", label="", subtitle="", overview="", caption="", chapter_levels=None,
            images="local", image_roots=(), image_max_side=None):
+    if lang not in LABELS:
+        raise ValueError("Поддерживаемые языки интерфейса — " + ", ".join(LABELS))
     toc, printing, theme, close, skip, brand, minutes, sources, diagram_title, code = LABELS[lang]
     md = MarkdownIt("commonmark", {"html": False, "maxNesting": 40, "highlight": highlight_code})
     md.enable(["table", "strikethrough"])
@@ -242,11 +245,12 @@ def save(target, page, refresh, *, changes=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("files", nargs="+", type=Path)
+    parser.add_argument("files", nargs="*", type=Path)
+    parser.add_argument("--config", type=Path, help="Собрать документ по конфигурации YAML")
     parser.add_argument("-o", "--out", type=Path)
-    parser.add_argument("--lang", choices=LABELS, default="ru")
+    parser.add_argument("--lang", choices=LABELS)
     for option in ("label", "subtitle", "overview", "caption"):
-        parser.add_argument("--" + option, default="")
+        parser.add_argument("--" + option)
     parser.add_argument("--chapter-levels", help="Уровни глав в оглавлении по порядку файлов, например 1,1,2")
     parser.add_argument("--images", choices=("local", "all", "off"), default="local")
     parser.add_argument("--image-root", action="append", type=Path, default=[])
@@ -259,11 +263,21 @@ def main():
         parser.error("--image-max-side должен быть положительным")
     if any(not root.is_dir() for root in args.image_root):
         parser.error("--image-root должен указывать на каталог")
-    output = args.out or args.files[0].with_suffix(".html")
+    options = {key: value for key, value in vars(args).items()
+               if key in ("lang", "label", "subtitle", "overview", "caption", "chapter_levels")
+               and value is not None}
     try:
-        page = render(args.files, lang=args.lang, label=args.label, subtitle=args.subtitle,
-                      overview=args.overview, caption=args.caption, chapter_levels=args.chapter_levels,
-                      images=args.images, image_roots=args.image_root, image_max_side=args.image_max_side)
+        if args.config:
+            if args.files or options:
+                parser.error("С --config задавайте главы, язык, обложку и схему только в YAML")
+            files, output, options = load_config(args.config)
+        else:
+            if not args.files:
+                parser.error("Укажите Markdown-файлы или --config")
+            files, output = args.files, args.files[0].with_suffix(".html")
+        output = args.out or output
+        page = render(files, **options, images=args.images, image_roots=args.image_root,
+                      image_max_side=args.image_max_side)
         save(output, page, args.refresh, changes=args.changes)
     except (OSError, ValueError) as error:
         parser.error(str(error))
