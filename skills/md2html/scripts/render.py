@@ -88,7 +88,7 @@ def render(paths, *, lang="ru", label="", subtitle="", overview="", caption="", 
             relative = os.path.relpath(path, paths[0].parent)
         except ValueError:  # Файлы на разных дисках в Windows.
             relative = str(path)
-        source = digest(os.fsencode(relative))[:16]
+        source = blake2b(os.fsencode(relative), digest_size=32).hexdigest()[:16]
         if path.suffix.lower() not in (".md", ".markdown") or not path.is_file():
             raise ValueError(f"Нужен файл Markdown: {path.name}")
         if (str(path), "") in anchors:
@@ -199,46 +199,28 @@ def render(paths, *, lang="ru", label="", subtitle="", overview="", caption="", 
                   (ASSETS / "template.html").read_text())
 
 
-def digest(data):
-    return blake2b(data, digest_size=32).hexdigest()
-
-
 def save(target, page, refresh, *, changes=False):
     target = target.parent.resolve() / target.name
-    if target.suffix.lower() != ".html" or target.is_symlink():
+    if target.suffix.lower() != ".html" or target.is_symlink() or (target.exists() and not target.is_file()):
         raise ValueError("Выберите обычный файл .html без символической ссылки")
-    # Состояние генератора хранится у пользователя, отдельно от пересылаемого HTML.
-    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "md2html"
-    record = state / digest(os.fsencode(target))
-    if changes and not (refresh and target.is_file()):
-        raise ValueError("--changes требует --refresh и ранее созданного HTML по тому же пути")
-    replace = refresh and target.exists()
-    if replace:
-        error = "HTML изменён вручную или создан вне скилла. Выберите новый путь."
-        if not record.is_file() or record.is_symlink() or not target.is_file():
-            raise ValueError(error)
-        previous = target.read_bytes()
-        if record.read_text() != digest(previous):
-            raise ValueError(error)
-        if changes:
-            report = comparison(previous.decode(), page)
-            page = page.replace("</main>", "</main>" + report, 1)
-    data = page.encode()
-    state.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if changes:
+        if not refresh:
+            raise ValueError("Для сравнения при разовой сборке добавьте --refresh")
+        if not target.is_file():
+            raise ValueError("--changes требует предыдущий HTML по тому же пути")
+        report = comparison(target.read_text(encoding="utf-8"), page)
+        page = page.replace("</main>", "</main>" + report, 1)
+
+    # Готовим файл рядом с результатом, чтобы заменить его за одну операцию.
     with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as handle:
         temp = Path(handle.name)
-        handle.write(data)
+        handle.write(page.encode())
     try:
-        if replace:
-            # Пока строили отчёт и писали временный файл, исходник могли изменить.
-            if target.is_symlink() or target.read_bytes() != previous:
-                raise ValueError(error)
+        if refresh:
             os.replace(temp, target)
         else:
+            # При разовой сборке без --refresh занятый путь защищён и от гонки.
             os.link(temp, target)
-        with tempfile.NamedTemporaryFile(dir=state, mode="w", delete=False) as stamp:
-            stamp.write(digest(data))
-        os.replace(stamp.name, record)
     finally:
         temp.unlink(missing_ok=True)
 
@@ -255,9 +237,10 @@ def main():
     parser.add_argument("--images", choices=("local", "all", "off"), default="local")
     parser.add_argument("--image-root", action="append", type=Path, default=[])
     parser.add_argument("--image-max-side", type=int, help="Длинная сторона растра в пикселях")
-    parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--refresh", action="store_true",
+                        help="Разрешить замену HTML при разовой сборке или явном -o")
     parser.add_argument("--changes", action="store_true",
-                        help="При --refresh встроить разницу с предыдущим HTML, включая удалённый текст")
+                        help="Встроить разницу с предыдущим HTML, включая удалённый текст")
     args = parser.parse_args()
     if args.image_max_side is not None and args.image_max_side < 1:
         parser.error("--image-max-side должен быть положительным")
@@ -278,7 +261,9 @@ def main():
         output = args.out or output
         page = render(files, **options, images=args.images, image_roots=args.image_root,
                       image_max_side=args.image_max_side)
-        save(output, page, args.refresh, changes=args.changes)
+        # Только штатный результат YAML обновляется автоматически.
+        configured_output = args.config is not None and args.out is None
+        save(output, page, configured_output or args.refresh, changes=args.changes)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(output.resolve())

@@ -1,10 +1,8 @@
 """Сравнение с последним сгенерированным выпуском и защита данных."""
-import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from changes import comparison
@@ -16,9 +14,6 @@ class Changes(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        state = patch.dict(os.environ, XDG_STATE_HOME=str(self.root / "state"))
-        state.start()
-        self.addCleanup(state.stop)
         self.src = self.root / "chapter.md"
         self.target = self.root / "chapter.html"
 
@@ -44,10 +39,8 @@ class Changes(unittest.TestCase):
         save(self.target, self.page("Публикация"), True)
         self.assertNotIn('Новая строка.', self.target.read_text())
         self.assertNotIn('<template id="changes">', self.target.read_text())
-        for record in (self.root / 'state/md2html').iterdir():
-            self.assertNotIn('строка', record.read_text())
 
-    def test_missing_and_modified_target(self):
+    def test_comparison_requires_existing_readable_plan_and_overwrite_permission(self):
         page = self.page("Пример")
         with self.assertRaises(ValueError):
             save(self.target, page, True, changes=True)

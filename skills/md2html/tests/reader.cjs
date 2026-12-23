@@ -28,8 +28,7 @@ test('Поиск, дерево, чтение и схемы в автономно
     + 'строка\n'.repeat(40) + 'needle42\n~~~\n\n' + 'Текст для прокрутки.\n\n'.repeat(60));
   const html = join(dir, 'index.html');
   execFileSync('python', ['-B', join(__dirname, '../scripts/render.py'), ...files,
-    '--chapter-levels', '1,1,2', '--overview', 'flowchart LR\nA-->B\nB-->C', '-o', html],
-    {env:{...process.env, XDG_STATE_HOME:dir}});
+    '--chapter-levels', '1,1,2', '--overview', 'flowchart LR\nA-->B\nB-->C', '-o', html]);
 
   const {page, errors} = await offlinePage(t);
   const open = async () => {
@@ -108,8 +107,7 @@ test('Закладки, отметки, сравнение, таблица и п
     + '![Красный](red.svg)\n\n![Синий](blue.svg)\n\n'
     + '| Цвет | Код |\n|---|---|\n| Алый | =1+1 |\n| Синий | "A,B" |\n\n'
     + '~~~python\ndef value():\n    return 12\n~~~');
-  execFileSync('python', ['-B', join(__dirname, '../scripts/render.py'), source],
-    {env:{...process.env, XDG_STATE_HOME:dir}});
+  execFileSync('python', ['-B', join(__dirname, '../scripts/render.py'), source]);
   const {page, errors} = await offlinePage(t);
   await page.goto(pathToFileURL(html).href);
   const click = title => page.getByTitle(title, {exact:true}).click();
@@ -169,8 +167,7 @@ test('Заметка переживает обновление, экспорт �
   const html = join(dir, 'plan.html');
   function generate(body, ...args) {
     writeFileSync(source, '# План\n\n## Сцена\n\n' + body + '\n\n## Финал\n\n' + 'Текст.\n\n'.repeat(30));
-    execFileSync('python', ['-B', join(__dirname, '../scripts/render.py'), source, ...args],
-      {env:{...process.env, XDG_STATE_HOME:dir}});
+    execFileSync('python', ['-B', join(__dirname, '../scripts/render.py'), source, ...args]);
   }
   const passage = 'Проверить **длину** паузы.';
   generate(passage);

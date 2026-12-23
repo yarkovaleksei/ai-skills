@@ -1,11 +1,9 @@
 """Проверки генерации без сети и доступа к пользовательским материалам."""
 from html.parser import HTMLParser
-import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from render import render, save
@@ -26,9 +24,6 @@ class Document(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        state = patch.dict(os.environ, XDG_STATE_HOME=str(self.root / "state"))
-        state.start()
-        self.addCleanup(state.stop)
         self.source = self.root / "plan.md"
         self.source.write_text("# План\n\nТекст\n")
         self.target = self.root / "plan.html"
@@ -102,21 +97,23 @@ A --> B
         self.assertTrue(all("nonce" in a and "src" not in a for a in scripts))
         self.assertIn("class=\"mermaid\"", page)
 
-    def test_manual_changes_survive(self):
+    def test_one_off_requires_refresh_to_replace(self):
         save(self.target, "первый", False)
         with self.assertRaises(FileExistsError):
             save(self.target, "второй", False)
         save(self.target, "второй", True)
         self.target.write_text("правка")
-        with self.assertRaises(ValueError):
-            save(self.target, "третий", True)
+        with self.assertRaises(FileExistsError):
+            save(self.target, "третий", False)
         self.assertEqual(self.target.read_text(), "правка")
+        save(self.target, "третий", True)
+        self.assertEqual(self.target.read_text(), "третий")
 
-    def test_foreign_file_and_symlink(self):
+    def test_symlink_and_non_html(self):
         self.target.write_text("чужой")
         link = self.root / "link.html"
         link.symlink_to(self.target)
-        for file in (self.target, link, self.source):
+        for file in (link, self.source):
             with self.assertRaises(ValueError):
                 save(file, "другой", True)
         self.assertEqual(self.target.read_text(), "чужой")

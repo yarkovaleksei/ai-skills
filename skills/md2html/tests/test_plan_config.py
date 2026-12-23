@@ -2,6 +2,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import os
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -75,18 +76,44 @@ chapters:
         self.assertEqual(direct.read_bytes(), (self.plan / "handbook.html").read_bytes())
         self.assertIn('href="#doc3-steps"', direct.read_text())
 
-    def test_refresh_and_separate_copy(self):
+    def test_config_rebuilds_after_move_without_state(self):
         self.config.write_text("chapters: [README.md]")
-        self.cli("--config", self.config, "--refresh")
-        self.guide.write_text("# Guide\n\nNew paragraph")
-        self.cli("--config", self.config, "--refresh", "--changes")
-        self.assertIn("<ins>New paragraph</ins>", self.target.read_text())
-        self.target.write_text("Ручная правка")
-        self.assertIn("вручную", self.rejected("--config", self.config, "--refresh"))
+        self.cli("--config", self.config)
+        moved = self.root / "clone"
+        shutil.copytree(self.plan, moved)
+        target = moved / "index.html"
+        (moved / "README.md").write_text("# Guide\n\nNew paragraph")
+        with patch.dict(os.environ, XDG_STATE_HOME=str(self.root / "fresh-state")):
+            self.cli("--config", moved / self.config.name, "--changes")
+            self.assertIn("<ins>New paragraph</ins>", target.read_text())
+            target.write_text("Ручная правка")
+            self.cli("--config", moved / self.config.name)
+            self.assertIn("New paragraph", target.read_text())
+            self.assertNotIn('<template id="changes">', target.read_text())
+        self.assertFalse((self.root / "state").exists())
+        self.assertFalse((self.root / "fresh-state").exists())
+
+    def test_config_only_replaces_its_own_output_automatically(self):
+        self.config.write_text("output: guide.html\nchapters: [README.md]")
+        target = self.plan / "guide.html"
+        target.write_text("Старый выпуск")
+        self.cli("--config", self.config)
+        self.assertIn("<title>Guide</title>", target.read_text())
         copy = self.root / "copy.html"
-        self.cli("--config", self.config, "--out", copy, "--images", "off")
-        self.assertIn("New paragraph", copy.read_text())
-        self.assertEqual(self.target.read_text(), "Ручная правка")
+        copy.write_text("Отдельный файл")
+        self.rejected("--config", self.config, "-o", copy)
+        self.assertEqual(copy.read_text(), "Отдельный файл")
+        self.cli("--config", self.config, "-o", copy, "--refresh")
+        self.assertIn("<title>Guide</title>", copy.read_text())
+
+    def test_config_does_not_follow_output_symlink(self):
+        self.config.write_text("chapters: [README.md]")
+        other = self.root / "other.html"
+        other.write_text("Исходный файл")
+        self.target.symlink_to(other)
+        self.rejected("--config", self.config)
+        self.assertTrue(self.target.is_symlink())
+        self.assertEqual(other.read_text(), "Исходный файл")
 
     def test_invalid_input_never_writes_output(self):
         for config in [
